@@ -1,4 +1,4 @@
-const CACHE_NAME = "mon-anki-v56";
+const CACHE_NAME = "mon-anki-v57";
 
 const APP_FILES = [
     "./",
