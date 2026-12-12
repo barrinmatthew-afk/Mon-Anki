@@ -442,20 +442,43 @@ async function flushCloudSave() {
 // mais ne bloque pas indéfiniment l'utilisateur si le réseau est lent ou indisponible.
 export async function flushPendingCloudSave() {
     if (!auth.currentUser || !navigator.onLine) return false;
-    if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
+
+    // Une session peut générer une nouvelle sauvegarde pendant qu'un lot
+    // Firestore précédent est encore en cours. Attendre chaque lot successif
+    // jusqu'à ce qu'il ne reste réellement plus rien dans la file.
+    const deadline = Date.now() + 10000;
+
+    while (Date.now() < deadline) {
+        if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+        }
+
+        const remaining = Math.max(1, deadline - Date.now());
+        let timeoutId;
+
+        const result = await Promise.race([
+            flushCloudSave(),
+            new Promise(resolve => {
+                timeoutId = setTimeout(() => resolve(null), remaining);
+            })
+        ]);
+
+        clearTimeout(timeoutId);
+
+        if (result !== true) return false;
+
+        // Un flush peut avoir terminé son snapshot alors qu'une sauvegarde
+        // plus récente a été ajoutée entre-temps. On la traite avant de sortir.
+        if (pendingDecks === null && !activeFlushPromise && !saveTimer) {
+            return true;
+        }
+
+        if (!auth.currentUser || !navigator.onLine) return false;
     }
 
-    let timeoutId;
-    const result = await Promise.race([
-        flushCloudSave(),
-        new Promise(resolve => {
-            timeoutId = setTimeout(() => resolve(null), 10000);
-        })
-    ]);
-    clearTimeout(timeoutId);
-    return result === true;
+    console.warn("Synchronisation non confirmée : des sauvegardes restent en attente après 10 secondes.");
+    return false;
 }
 
 
