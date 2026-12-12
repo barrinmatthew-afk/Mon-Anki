@@ -87,10 +87,22 @@ function loadDecks() {
 
 
 function saveDecks(decks) {
-    localStorage.setItem(
-        "decks",
-        JSON.stringify(decks)
-    );
+    if (!Array.isArray(decks)) {
+        console.error("Sauvegarde locale refusée : les decks ne sont pas un tableau.");
+        return false;
+    }
+
+    // La sauvegarde locale est prioritaire : ne jamais annoncer un succès
+    // si le navigateur refuse l'écriture (quota, stockage désactivé, etc.).
+    try {
+        localStorage.setItem(
+            "decks",
+            JSON.stringify(decks)
+        );
+    } catch (error) {
+        console.error("Impossible d'enregistrer les decks localement :", error);
+        return false;
+    }
 
     // Prévenir l'interface que les données locales ont changé.
     window.dispatchEvent(
@@ -99,6 +111,7 @@ function saveDecks(decks) {
         })
     );
 
+    // Le cloud est asynchrone : la réussite locale ne dépend pas du réseau.
     if (typeof window.saveDecksToCloud === "function") {
         try {
             Promise.resolve(
@@ -116,6 +129,8 @@ function saveDecks(decks) {
             );
         }
     }
+
+    return true;
 }
 
 
