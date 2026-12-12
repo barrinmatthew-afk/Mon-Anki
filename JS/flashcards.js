@@ -1727,34 +1727,16 @@ function scheduleCard(
         now();
 
 
-    if (
-        rating === "again"
-    ) {
-
-        card.state =
-            "learning";
-
-
-        card.step =
-            0;
-
-
-        card.interval =
-            1;
-
-
-        card.nextReview =
-            currentTime +
-            1 *
-            60 *
-            1000;
-
-
-        card.reps++;
-
-
+    if (rating === "again") {
+        const wasReview = card.state === "review";
+        card.state = "learning";
+        card.step = 0;
+        card.interval = 1;
+        // Les cartes déjà acquises reviennent après 10 minutes (comme annoncé
+        // par le bouton). Les nouvelles/en apprentissage reviennent après 1 min.
+        card.nextReview = currentTime + (wasReview ? 10 : 1) * 60 * 1000;
+        card.reps = Math.max(0, Number(card.reps) || 0) + 1;
         return;
-
     }
 
 
@@ -2053,95 +2035,55 @@ function scheduleCard(
 // NOTATION D'UNE CARTE
 // ==============================
 
-async function rateCard(
-    rating
-) {
+let isRatingCard = false;
 
-    if (!currentCard) {
-        return;
-    }
+async function rateCard(rating) {
+    if (!currentCard || isRatingCard) return;
+    if (!["again", "hard", "good", "easy"].includes(rating)) return;
 
+    isRatingCard = true;
+    const ratedCard = currentCard;
+    const previousState = JSON.parse(JSON.stringify(ratedCard));
 
-    const previousState =
-        JSON.parse(
-            JSON.stringify(
-                currentCard
-            )
-        );
+    try {
+        scheduleCard(rating);
+        ratedCard.updatedAt = Date.now();
 
+        // La progression doit être écrite localement avant de quitter la carte.
+        // La sauvegarde Firebase est mise en file séparément et ne bloque pas le SRS.
+        const locallySaved = saveDecks(decks);
+        if (!locallySaved) {
+            Object.assign(ratedCard, previousState);
+            resultElement.textContent = "⚠️ Sauvegarde impossible sur cet appareil. Vérifie l’espace disponible du navigateur ; ta réponse n’a pas été validée.";
+            resultElement.className = "incorrect";
+            currentCard = ratedCard;
+            return;
+        }
 
-    lastAction = {
-
-        card:
-            currentCard,
-
-        previousState:
+        lastAction = {
+            card: ratedCard,
             previousState,
-
-        rating:
             rating
+        };
 
-    };
+        // Retirer exactement la carte notée de la file.
+        const currentIndex = queue.indexOf(ratedCard);
+        if (currentIndex !== -1) queue.splice(currentIndex, 1);
 
-
-    /*
-     * Modification du SRS.
-     */
-
-    scheduleCard(
-        rating
-    );
-
-    currentCard.updatedAt = Date.now();
-
-
-    /*
-     * IMPORTANT :
-     *
-     * On attend que la sauvegarde soit
-     * réellement terminée avant de
-     * passer à la carte suivante.
-     */
-
-    await saveDecks(
-        decks
-    );
-
-
-    /*
-     * La carte quitte la file.
-     */
-
-    queue.shift();
-
-
-    /*
-     * Again :
-     * elle revient dans la session.
-     */
-
-    if (
-        rating === "again"
-    ) {
-
-        queue.push(
-            currentCard
-        );
-
+        // Again est replanifiée dans le futur ; elle ne doit pas réapparaître
+        // immédiatement dans la session avant son échéance.
+        currentCard = null;
+        undoButton.classList.remove("hidden");
+        displayCard();
+    } catch (error) {
+        Object.assign(ratedCard, previousState);
+        currentCard = ratedCard;
+        console.error("Erreur pendant la validation SRS :", error);
+        resultElement.textContent = "⚠️ Erreur pendant l’enregistrement de cette réponse. La carte n’a pas été validée.";
+        resultElement.className = "incorrect";
+    } finally {
+        isRatingCard = false;
     }
-
-
-    currentCard =
-        null;
-
-
-    undoButton.classList.remove(
-        "hidden"
-    );
-
-
-    displayCard();
-
 }
 
 
