@@ -1,5 +1,4 @@
-
-const CACHE_NAME = "mon-anki-v55";
+const CACHE_NAME = "mon-anki-v56";
 
 const APP_FILES = [
     "./",
@@ -27,7 +26,7 @@ self.addEventListener("install", event => {
             await Promise.allSettled(
                 APP_FILES.map(async file => {
                     try {
-                        const response = await fetch(file);
+                        const response = await fetch(file, { cache: "no-store" });
 
                         if (response.ok) {
                             await cache.put(file, response);
