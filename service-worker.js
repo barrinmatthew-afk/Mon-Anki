@@ -1,4 +1,4 @@
-const CACHE_NAME = "mon-anki-v59";
+const CACHE_NAME = "mon-anki-v60";
 
 const APP_FILES = [
     "./",
@@ -16,7 +16,8 @@ const APP_FILES = [
     "./JS/study.js",
     "./JS/deck.js",
     "./JS/firebase.js",
-    "./JS/script.js"
+    "./JS/script.js",
+    "./data/flashcards_bundle.json"
 ];
 
 // Installation : mettre en cache les fichiers disponibles.
