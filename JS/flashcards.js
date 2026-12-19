@@ -1650,7 +1650,7 @@ function getRatingDelay(
         if (
             rating === "again"
         ) {
-            return "10 min";
+            return "1 min";
         }
 
 
@@ -1728,13 +1728,11 @@ function scheduleCard(
 
 
     if (rating === "again") {
-        const wasReview = card.state === "review";
         card.state = "learning";
         card.step = 0;
         card.interval = 1;
-        // Les cartes déjà acquises reviennent après 10 minutes (comme annoncé
-        // par le bouton). Les nouvelles/en apprentissage reviennent après 1 min.
-        card.nextReview = currentTime + (wasReview ? 10 : 1) * 60 * 1000;
+        // Toutes les cartes reviennent après 1 minute avec Again.
+        card.nextReview = currentTime + 1 * 60 * 1000;
         card.reps = Math.max(0, Number(card.reps) || 0) + 1;
         return;
     }
