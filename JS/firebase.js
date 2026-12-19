@@ -782,6 +782,29 @@ function makeDeletedCardKey(deckName, card) {
 }
 
 
+// Archiver les decks dans IndexedDB plutôt que de dupliquer plusieurs Mo dans localStorage.
+async function saveDeckBackupToIndexedDB(raw) {
+    const backupKey = "decks_backup_before_cloud_sync";
+    const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("monanki-storage", 1);
+        request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains("backups")) request.result.createObjectStore("backups");
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Ouverture IndexedDB impossible."));
+    });
+    try {
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction("backups", "readwrite");
+            tx.objectStore("backups").put(raw, backupKey);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error("Sauvegarde IndexedDB impossible."));
+            tx.onabort = () => reject(tx.error || new Error("Sauvegarde IndexedDB annulée."));
+        });
+    } finally { db.close(); }
+}
+
+
 // ==============================
 // ENREGISTREMENT LOCAL
 // ==============================
@@ -839,10 +862,7 @@ export async function syncLocalDecksWithCloud(options = {}) {
             const before = localStorage.getItem("decks");
 
             if (before) {
-                localStorage.setItem(
-                    "decks_backup_before_cloud_sync",
-                    before
-                );
+                await saveDeckBackupToIndexedDB(before);
             }
 
             const cloudDecks = await loadCloudDecks({
