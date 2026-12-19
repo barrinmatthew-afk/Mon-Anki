@@ -1252,6 +1252,78 @@ body{max-width:1240px!important;margin:0 auto!important;padding:34px 28px 64px!i
 
 
 <script type="module">
+    // Ajouter une seule fois les cartes fournies avec l'application.
+    // Les cartes et leur progression déjà présentes sur cet appareil sont conservées.
+    async function installBundledFlashcards() {
+        const bundleVersion = "2026-12-19-v1";
+        const markerKey = "monanki_flashcards_bundle_version";
+        if (localStorage.getItem(markerKey) === bundleVersion) return;
+
+        const response = await fetch("./data/flashcards_bundle.json", { cache: "no-store" });
+        if (!response.ok) throw new Error("Le paquet de cartes intégré est indisponible (" + response.status + ").");
+
+        const incomingDecks = await response.json();
+        if (!Array.isArray(incomingDecks)) throw new Error("Le paquet de cartes intégré est invalide.");
+
+        let decks;
+        try {
+            decks = JSON.parse(localStorage.getItem("decks") || "[]");
+        } catch {
+            throw new Error("Les decks locaux sont illisibles : aucune carte n'a été modifiée.");
+        }
+        if (!Array.isArray(decks)) decks = [];
+
+        let addedDecks = 0;
+        let addedCards = 0;
+        const cardKey = card => JSON.stringify([
+            String(card?.word ?? "").trim().normalize("NFC").toLocaleLowerCase(),
+            String(card?.answer ?? "").trim().normalize("NFC").toLocaleLowerCase(),
+            String(card?.mode ?? "").trim().toLocaleLowerCase()
+        ]);
+
+        for (const incoming of incomingDecks) {
+            if (!incoming || typeof incoming.name !== "string" || !Array.isArray(incoming.cards)) {
+                throw new Error("Un deck du paquet intégré est mal formé.");
+            }
+
+            let deck = decks.find(item => item && item.name === incoming.name);
+            if (!deck) {
+                deck = { ...incoming, cards: [] };
+                decks.push(deck);
+                addedDecks++;
+            }
+            if (!Array.isArray(deck.cards)) deck.cards = [];
+
+            const knownCards = new Set(deck.cards.map(cardKey));
+            for (const card of incoming.cards) {
+                const key = cardKey(card);
+                if (!knownCards.has(key)) {
+                    deck.cards.push(card);
+                    knownCards.add(key);
+                    addedCards++;
+                }
+            }
+        }
+
+        // Écrire les decks avant le marqueur : si le stockage échoue, l'import
+        // sera retenté au prochain démarrage au lieu d'être considéré comme terminé.
+        localStorage.setItem("decks", JSON.stringify(decks));
+        localStorage.setItem(markerKey, bundleVersion);
+
+        if (addedDecks || addedCards) {
+            window.dispatchEvent(new CustomEvent("decksUpdated", {
+                detail: { source: "bundled-flashcards", addedDecks, addedCards }
+            }));
+        }
+        console.info("Paquet intégré chargé :", addedDecks, "deck(s),", addedCards, "carte(s) ajoutée(s).");
+    }
+
+    try {
+        await installBundledFlashcards();
+    } catch (error) {
+        console.error("Chargement des cartes intégrées impossible :", error);
+    }
+
     document.addEventListener("keydown", event => {
         if (event.key === "Escape" && document.body.classList.contains("card-search-page-active")) setSearchOpen(false);
     });
